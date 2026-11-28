@@ -840,7 +840,15 @@ export default function App() {
         handleLogout();
         return;
       }
+      if (!res.ok) {
+        console.error('Failed to fetch current user', res.status);
+        return;
+      }
       const data = await res.json();
+      if (!data || typeof data !== 'object' || !Array.isArray(data.roles)) {
+        console.error('Unexpected /api/auth/me response shape', data);
+        return;
+      }
       setUser(data);
       setMfaEnabled(!!data.mfa_enabled);
       if (!activeEntityId) {
