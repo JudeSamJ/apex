@@ -17,10 +17,19 @@ if DATABASE_URL.startswith("postgres://"):
 elif DATABASE_URL.startswith("postgresql://"):
     DATABASE_URL = "postgresql+psycopg://" + DATABASE_URL[len("postgresql://"):]
 
-engine = create_engine(
-    DATABASE_URL,
-    connect_args={"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
-)
+if DATABASE_URL.startswith("sqlite"):
+    engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
+else:
+    # Cloud Postgres providers (Neon in particular) close idle connections
+    # and suspend their compute after inactivity. A serverless function's
+    # container can be frozen and thawed between invocations, so the pool's
+    # connection may already be dead by the time the next request reuses it
+    # — surfacing as "SSL connection has been closed unexpectedly" mid-query.
+    # pool_pre_ping tests each connection with a cheap round-trip before
+    # handing it to a request and transparently reconnects if it's gone;
+    # pool_recycle forces a refresh before providers that are more
+    # aggressive about closing idle connections get the chance to.
+    engine = create_engine(DATABASE_URL, pool_pre_ping=True, pool_recycle=280)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
 
