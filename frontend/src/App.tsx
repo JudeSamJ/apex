@@ -1725,6 +1725,7 @@ export default function App() {
   const handleSeed = async () => {
     setLoading(true);
     setSuccessMessage(null);
+    setErrorMessage(null);
     try {
       const res = await fetch(`${API_BASE}/api/auth/seed`, {
         method: 'POST'
@@ -1732,10 +1733,14 @@ export default function App() {
       if (res.ok) {
         setSuccessMessage('Demo environment seeded successfully! Log in to test.');
       } else {
-        setErrorMessage('Seeding failed');
+        // Surface the server's actual reason instead of a bare "failed" —
+        // a cold-starting database, a migration error, and a genuine bug
+        // all used to look identical from here.
+        const detail = await res.json().catch(() => null);
+        setErrorMessage(`Seeding failed (${res.status}): ${detail?.detail || res.statusText || 'unknown error'}`);
       }
-    } catch (e) {
-      setErrorMessage('Seeding failed');
+    } catch (e: any) {
+      setErrorMessage(`Seeding failed: ${e?.message || 'network error — is the backend reachable?'}`);
     } finally {
       setLoading(false);
     }
