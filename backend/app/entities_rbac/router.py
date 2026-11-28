@@ -400,8 +400,19 @@ def _seed_demo_data(db: Session):
             )
             db.add(user)
             db.flush()
-            
-            # Map role
+
+        # Independent of whether the user row already existed: an earlier
+        # seed attempt (e.g. one interrupted by a dropped DB connection)
+        # could have committed the user but never reached its role insert,
+        # which otherwise permanently locks that account out with a 403
+        # ("Access denied to entity ...") with no way to repair it short of
+        # a manual DB edit. Checking for and backfilling the role here
+        # makes re-running this endpoint an actual fix for that case.
+        role_exists = db.query(UserRole).filter(
+            UserRole.user_id == user.id,
+            UserRole.entity_id == parent_entity.id
+        ).first()
+        if not role_exists:
             dept_id = depts[u_info["dept"]].id if u_info["dept"] else None
             user_role = UserRole(
                 user_id=user.id,
@@ -412,8 +423,13 @@ def _seed_demo_data(db: Session):
             db.add(user_role)
             db.flush()
 
-            # Also map Charlie Employee as Employee in child entity (GmbH) for testing
-            if u_info["email"] == "employee@apex.com":
+        # Also map Charlie Employee as Employee in child entity (GmbH) for testing
+        if u_info["email"] == "employee@apex.com":
+            child_role_exists = db.query(UserRole).filter(
+                UserRole.user_id == user.id,
+                UserRole.entity_id == child_entity.id
+            ).first()
+            if not child_role_exists:
                 ur_child = UserRole(
                     user_id=user.id,
                     role_id="EMPLOYEE",
