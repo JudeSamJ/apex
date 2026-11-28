@@ -319,6 +319,25 @@ def get_me(current_user: UserContext = Depends(get_current_user_context), db: Se
 
 @router.post("/seed")
 def seed_demo_data(db: Session = Depends(get_db)):
+    try:
+        return _seed_demo_data(db)
+    except HTTPException:
+        raise
+    except Exception as e:
+        # This is a public, unauthenticated, demo-only utility (no real
+        # customer data ever passes through it), so unlike every other
+        # endpoint it's fine to hand the caller the actual exception —
+        # otherwise FastAPI's default handler for an uncaught exception
+        # returns a bare 500 with no body at all, which is exactly what
+        # made this undiagnosable from the browser alone (see commit
+        # f6a79ec). Still roll back and log the full traceback server-side,
+        # since Vercel's function logs are the only other place to see it.
+        db.rollback()
+        logger.exception("Demo data seeding failed")
+        raise HTTPException(status_code=500, detail=f"{type(e).__name__}: {e}")
+
+
+def _seed_demo_data(db: Session):
     # 1. Seed Roles
     required_roles = ["ADMIN", "MANAGER", "EMPLOYEE", "BOOKKEEPER", "AP_APPROVER"]
     for role_id in required_roles:
